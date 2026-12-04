@@ -253,8 +253,8 @@ test("populated findings translate actions and headers while retaining original 
     name: "Original title",
     vulnclass: "SQL Injection",
     summary: "原始 AI 发现内容",
+    remark: "人工排查备注",
     ts: "2026-11-10T12:30:00Z",
-    assets: [],
   };
   const props = {
     items: [finding],
@@ -279,9 +279,9 @@ test("populated findings translate actions and headers while retaining original 
     props[k] = noop;
   await i18n.changeLanguage("en");
   const english = visible(render(FindingsTable, props));
-  for (const word of ["Finding name", "Retest", "Investigate", "Original title", "原始 AI 发现内容"])
+  for (const word of ["Finding name", "Retest", "Investigate", "Original title", "原始 AI 发现内容", "人工排查备注"])
     assert.ok(english.includes(word), word);
-  assert.doesNotMatch(english.replaceAll("原始 AI 发现内容", ""), /[\p{Script=Han}]/u);
+  assert.doesNotMatch(english.replaceAll("原始 AI 发现内容", "").replaceAll("人工排查备注", ""), /[\p{Script=Han}]/u);
   await i18n.changeLanguage("zh-CN");
   assert.match(visible(render(FindingsTable, props)), /漏洞名称/);
 });
@@ -366,4 +366,42 @@ test("Repeater renders persisted drafts with translated default group and preser
   assert.equal(workspace.groups[0].name, "默认");
   assert.equal(useRepeaterStore.getState().workspace.tabs[0].rawRequest, "GET / HTTP/1.1\nHost: example.test\n\n");
   useRepeaterStore.setState({ workspace: null });
+});
+
+test("ContainerRoutesTab localizes effective egress without mixed Chinese/English", async () => {
+  const { ContainerRoutesTab } = load(base + "/src/app/(main)/system/proxy/_components/container-routes-tab.tsx");
+  const routesState = {
+    global_proxy: "direct",
+    routes: [],
+    containers: [
+      {
+        scope: "session",
+        owner_id: "conv-6",
+        container_name: "artex-sbx-session-conv-6",
+        state: "running",
+        ip: "172.30.0.3",
+        mode: "inherit",
+        effective_proxy: "direct",
+      },
+      {
+        scope: "task",
+        owner_id: "42",
+        container_name: "artex-sbx-task-42",
+        state: "inactive",
+        mode: "inherit",
+        effective_proxy: "direct (全局)",
+      },
+    ],
+    gateway: { connected: true, embedded: false, udp_policy: "block_on_proxy", dns_upstream: "" },
+  };
+  await i18n.changeLanguage("en");
+  const enHtml = visible(render(ContainerRoutesTab, { proxyPool: [], routesState, onRefresh: async () => undefined }));
+  assert.doesNotMatch(enHtml, /[\p{Script=Han}]/u, enHtml);
+  assert.match(enHtml, /Effective Egress/);
+  assert.match(enHtml, /Direct \(Global\)/);
+
+  await i18n.changeLanguage("zh-CN");
+  const zhHtml = visible(render(ContainerRoutesTab, { proxyPool: [], routesState, onRefresh: async () => undefined }));
+  assert.match(zhHtml, /当前生效出口/);
+  assert.match(zhHtml, /直连 \(全局\)/);
 });
